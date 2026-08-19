@@ -1,0 +1,521 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="批量替换开发信中的联系人姓名、公司和邮箱，再复制到 Foxmail 自主发送。">
+  <title>开发信批量替换器</title>
+  <style>
+    :root {
+      --ink: #17324d;
+      --ink-soft: #405a70;
+      --teal: #0f766e;
+      --teal-dark: #0a5f59;
+      --teal-pale: #e7f5f2;
+      --paper: #fffdf8;
+      --canvas: #f3f6f4;
+      --line: #d7e1dc;
+      --danger: #a63d2f;
+      --white: #fff;
+      --shadow: 0 18px 55px rgba(23, 50, 77, .09);
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      color: var(--ink);
+      background: radial-gradient(circle at 10% 5%, rgba(15,118,110,.08), transparent 28rem), var(--canvas);
+      font-family: Inter, "PingFang SC", "Microsoft YaHei", Arial, sans-serif;
+    }
+    button, input, textarea, select { font: inherit; }
+    button { cursor: pointer; }
+    button:disabled { cursor: not-allowed; opacity: .45; }
+    button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, a:focus-visible {
+      outline: 3px solid rgba(15,118,110,.28);
+      outline-offset: 3px;
+    }
+    .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; }
+    .site-header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      border-bottom: 1px solid rgba(215,225,220,.85);
+      background: rgba(255,253,248,.9);
+      backdrop-filter: blur(16px);
+    }
+    .header-inner, .page-shell { width: min(1180px, calc(100% - 40px)); margin: 0 auto; }
+    .header-inner { min-height: 72px; display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+    .brand { display: inline-flex; align-items: center; gap: 12px; color: inherit; text-decoration: none; }
+    .brand-mark { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 12px; color: #fff; background: var(--ink); font: 700 21px Georgia, serif; }
+    .brand strong, .brand small { display: block; }
+    .brand strong { font-size: 14px; }
+    .brand small { margin-top: 2px; color: var(--ink-soft); font-size: 11px; }
+    .privacy-pill { display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid #cfe4de; border-radius: 999px; color: var(--teal-dark); background: var(--teal-pale); font-size: 12px; font-weight: 700; }
+    .privacy-dot { width: 7px; height: 7px; border-radius: 50%; background: #22a06b; box-shadow: 0 0 0 4px rgba(34,160,107,.12); }
+    .hero { padding: 72px 0 50px; display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: end; gap: 60px; }
+    .eyebrow { margin: 0 0 16px; color: var(--teal); font-size: 12px; font-weight: 800; letter-spacing: .2em; }
+    .hero h1 { max-width: 780px; margin: 0; font: 600 clamp(42px,6vw,72px)/1.08 Georgia, "Songti SC", serif; letter-spacing: -.045em; }
+    .hero-copy { max-width: 700px; margin: 22px 0 0; color: var(--ink-soft); font-size: 17px; line-height: 1.8; }
+    .hero-steps { min-width: 230px; padding: 8px 0; border-block: 1px solid var(--line); }
+    .hero-steps div { display: grid; grid-template-columns: 38px 1fr; gap: 12px; padding: 12px 0; color: var(--ink-soft); font-size: 13px; }
+    .hero-steps b { color: var(--teal); font-size: 11px; }
+    .workspace { display: grid; grid-template-columns: minmax(0,.86fr) minmax(0,1.14fr); gap: 20px; }
+    .panel { padding: 28px; border: 1px solid rgba(215,225,220,.95); border-radius: 24px; background: rgba(255,255,255,.92); box-shadow: var(--shadow); }
+    .panel-heading, .results-heading, .email-card-head, .email-field { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+    .panel-heading { margin-bottom: 24px; }
+    .step-tag { display: inline-block; margin-bottom: 7px; color: var(--teal); font-size: 10px; font-weight: 800; letter-spacing: .16em; }
+    h2 { margin: 0; font: 600 27px Georgia, "Songti SC", serif; }
+    .text-button { padding: 7px 0; border: 0; color: var(--teal-dark); background: transparent; font-size: 12px; font-weight: 750; }
+    .field-label { display: block; margin: 18px 0 8px; font-size: 12px; font-weight: 750; }
+    .contacts-input, .template-input, .template-body, .template-selector { width: 100%; border: 1px solid var(--line); border-radius: 14px; color: var(--ink); background: var(--paper); }
+    .contacts-input:focus, .template-input:focus, .template-body:focus, .template-selector:focus { border-color: var(--teal); box-shadow: 0 0 0 4px rgba(15,118,110,.08); }
+    .contacts-input { min-height: 235px; padding: 16px; resize: vertical; font: 12px/1.9 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre; }
+    .template-input { height: 48px; padding: 0 14px; font-size: 13px; }
+    .template-body { min-height: 300px; padding: 16px; resize: vertical; font-size: 13px; line-height: 1.65; }
+    .field-help, .library-note { margin: 8px 0 0; color: #6b7f8e; font-size: 11px; line-height: 1.6; }
+    .template-library { margin-bottom: 16px; padding: 15px; border: 1px solid #cfe0da; border-radius: 16px; background: linear-gradient(145deg, rgba(231,245,242,.86), rgba(255,253,248,.92)); }
+    .template-library-top, .template-library-top > div, .template-actions, .contact-actions { display: flex; align-items: center; }
+    .template-library-top { justify-content: space-between; gap: 12px; margin-bottom: 11px; }
+    .template-library-top > div { gap: 8px; }
+    .template-library-top strong { font-size: 12px; }
+    .template-library-top > div span { color: var(--ink-soft); font-size: 10px; }
+    .save-status { padding: 5px 8px; border-radius: 999px; color: var(--teal-dark); background: rgba(255,255,255,.8); font-size: 9px; font-weight: 750; }
+    .template-selector { min-height: 46px; padding: 0 13px; background: #fff; font-size: 13px; font-weight: 680; }
+    .template-actions { gap: 8px; margin-top: 10px; }
+    .template-actions button { flex: 1; }
+    .placeholder-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 11px 12px; border-radius: 12px; background: var(--teal-pale); }
+    .placeholder-bar span { color: var(--teal-dark); font-size: 11px; font-weight: 750; }
+    .placeholder-bar code { padding: 5px 7px; border: 1px solid #cbe0da; border-radius: 7px; color: var(--teal-dark); background: rgba(255,255,255,.66); font-size: 10px; }
+    .contact-actions { justify-content: space-between; gap: 12px; margin-top: 20px; }
+    .primary-button, .secondary-button, .copy-combined { border-radius: 12px; font-size: 12px; font-weight: 780; }
+    .primary-button { padding: 12px 17px; border: 1px solid var(--teal-dark); color: #fff; background: var(--teal); box-shadow: 0 8px 20px rgba(15,118,110,.18); }
+    .primary-button:hover:not(:disabled) { background: var(--teal-dark); }
+    .secondary-button, .copy-combined { padding: 10px 13px; border: 1px solid var(--line); color: var(--ink-soft); background: #fff; }
+    .mini-stats { margin-top: 24px; display: grid; grid-template-columns: repeat(3,1fr); border-block: 1px solid var(--line); }
+    .mini-stats div { padding: 16px 9px; text-align: center; }
+    .mini-stats div + div { border-left: 1px solid var(--line); }
+    .mini-stats strong, .mini-stats span { display: block; }
+    .mini-stats strong { font: 600 22px Georgia, serif; }
+    .mini-stats span { margin-top: 4px; color: var(--ink-soft); font-size: 10px; }
+    .warning { margin: 14px 0 0; padding: 10px 12px; border-radius: 10px; color: var(--danger); background: #fff1ed; font-size: 11px; }
+    .results-section { padding: 84px 0 44px; scroll-margin-top: 92px; }
+    .results-heading { align-items: end; margin-bottom: 24px; }
+    .results-heading p { margin: 8px 0 0; color: var(--ink-soft); font-size: 13px; }
+    .result-list { display: grid; gap: 18px; }
+    .email-card { overflow: hidden; border: 1px solid var(--line); border-radius: 20px; background: rgba(255,255,255,.94); box-shadow: 0 10px 35px rgba(23,50,77,.06); }
+    .email-card-head { padding: 18px 20px; border-bottom: 1px solid var(--line); background: linear-gradient(90deg,var(--teal-pale),rgba(255,255,255,.95)); }
+    .email-index { flex: 0 0 38px; color: var(--teal); font: 20px Georgia, serif; }
+    .recipient-info { flex: 1; min-width: 0; }
+    .recipient-info h3 { margin: 0 0 5px; font-size: 14px; }
+    .recipient-info h3 span { color: var(--ink-soft); font-weight: 500; }
+    .recipient-email { padding: 0; overflow: hidden; border: 0; color: var(--teal-dark); background: transparent; font-size: 11px; text-overflow: ellipsis; }
+    .copy-combined { border-color: #bcd8d0; color: var(--teal-dark); }
+    .email-field { align-items: flex-start; padding: 17px 20px; }
+    .email-field + .email-field { border-top: 1px solid var(--line); }
+    .email-field-label { flex: 0 0 62px; padding-top: 3px; color: var(--teal); font-size: 9px; font-weight: 850; letter-spacing: .14em; }
+    .email-field p, .email-field pre { flex: 1; min-width: 0; margin: 0; color: #2b4357; font: 13px/1.65 inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .email-field button { flex: 0 0 auto; padding: 7px 10px; border: 0; border-radius: 8px; color: var(--teal-dark); background: var(--teal-pale); font-size: 10px; font-weight: 750; }
+    .body-field { background: var(--paper); }
+    .empty-state { padding: 70px 24px; border: 1px dashed #b9cbc4; border-radius: 20px; text-align: center; background: rgba(255,255,255,.55); }
+    .empty-state h3 { margin: 0; }
+    footer { padding: 28px 0 46px; display: flex; justify-content: space-between; gap: 20px; border-top: 1px solid var(--line); color: var(--ink-soft); font-size: 11px; }
+    footer p { margin: 0; }
+    footer span { color: var(--ink); font-weight: 700; }
+    @media (max-width: 900px) {
+      .hero { grid-template-columns: 1fr; gap: 30px; }
+      .hero-steps { width: 100%; display: grid; grid-template-columns: repeat(3,1fr); }
+      .hero-steps div { grid-template-columns: 1fr; gap: 5px; }
+      .workspace { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 640px) {
+      .header-inner, .page-shell { width: min(100% - 24px,1180px); }
+      .privacy-pill { font-size: 10px; }
+      .brand small { display: none; }
+      .hero { padding: 48px 0 36px; }
+      .hero h1 { font-size: 42px; }
+      .hero-steps { grid-template-columns: 1fr; }
+      .panel { padding: 21px; border-radius: 18px; }
+      .results-heading { align-items: flex-start; flex-direction: column; }
+      .results-heading .primary-button { width: 100%; }
+      .email-card-head { align-items: flex-start; flex-wrap: wrap; }
+      .copy-combined { width: 100%; }
+      .email-field { display: grid; grid-template-columns: 1fr auto; }
+      .email-field p, .email-field pre { grid-column: 1 / -1; }
+      footer { flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="#top" aria-label="返回页面顶部">
+        <span class="brand-mark">C</span>
+        <span><strong>Clara's Outreach Desk</strong><small>开发信批量替换器</small></span>
+      </a>
+      <div class="privacy-pill"><span class="privacy-dot"></span>公开可用 · 模板本地保存</div>
+    </div>
+  </header>
+
+  <main id="top" class="page-shell">
+    <section class="hero" aria-labelledby="page-title">
+      <div>
+        <p class="eyebrow">ONE TEMPLATE · MANY RECIPIENTS</p>
+        <h1 id="page-title">保留多套母版，批量生成开发信</h1>
+        <p class="hero-copy">选择或新建开发信模板，再从 Excel 粘贴联系人三列。网页会批量替换姓名、公司和邮箱，确认后复制到 Foxmail 自主发送。</p>
+      </div>
+      <div class="hero-steps" aria-label="使用流程">
+        <div><b>01</b><span>粘贴联系人</span></div>
+        <div><b>02</b><span>选择并编辑模板</span></div>
+        <div><b>03</b><span>复制到 Foxmail</span></div>
+      </div>
+    </section>
+
+    <section class="workspace" aria-label="批量替换工作区">
+      <article class="panel">
+        <div class="panel-heading">
+          <div><span class="step-tag">STEP 1</span><h2>粘贴联系人</h2></div>
+          <button id="clear-contacts" class="text-button" type="button">清空</button>
+        </div>
+        <label class="field-label" for="contacts">每行一位联系人：FirstName、Company、Email</label>
+        <textarea id="contacts" class="contacts-input" spellcheck="false" aria-describedby="contacts-help"></textarea>
+        <p id="contacts-help" class="field-help">支持 Excel 制表符、英文逗号或 <code>|</code> 分隔；标题行会自动跳过。</p>
+        <div class="contact-actions">
+          <button id="load-sample" class="secondary-button" type="button">载入示例</button>
+          <button id="view-results" class="primary-button" type="button">查看结果</button>
+        </div>
+        <div class="mini-stats" aria-live="polite">
+          <div><strong id="valid-count">0</strong><span>可生成</span></div>
+          <div><strong id="invalid-count">0</strong><span>待补全</span></div>
+          <div><strong id="company-count">0</strong><span>家公司</span></div>
+        </div>
+        <p id="contact-warning" class="warning" hidden></p>
+      </article>
+
+      <article class="panel">
+        <div class="panel-heading">
+          <div><span class="step-tag">STEP 2</span><h2>选择并编辑模板</h2></div>
+          <button id="restore-builtins" class="text-button" type="button">恢复内置模板</button>
+        </div>
+        <div class="template-library">
+          <div class="template-library-top">
+            <div><strong>模板库</strong><span id="template-count"></span></div>
+            <span class="save-status">已自动保存</span>
+          </div>
+          <label class="sr-only" for="template-selector">选择邮件模板</label>
+          <select id="template-selector" class="template-selector"></select>
+          <div class="template-actions">
+            <button id="new-template" class="secondary-button" type="button">＋ 新建模板</button>
+            <button id="duplicate-template" class="secondary-button" type="button">复制当前</button>
+          </div>
+          <p class="library-note">模板保存在当前浏览器中；任何访客都能编辑自己的版本，不会覆盖其他人的内容。</p>
+        </div>
+        <div class="placeholder-bar" aria-label="可用变量">
+          <span>可用变量</span><code>{{FirstName}}</code><code>{{Company}}</code><code>{{Email}}</code>
+        </div>
+        <label class="field-label" for="template-name">模板名称</label>
+        <input id="template-name" class="template-input">
+        <label class="field-label" for="subject-template">邮件主题</label>
+        <input id="subject-template" class="template-input">
+        <label class="field-label" for="body-template">邮件正文</label>
+        <textarea id="body-template" class="template-body" spellcheck="false"></textarea>
+        <p class="field-help">修改双花括号以外的内容即可；切换模板后会立即生成对应结果。</p>
+      </article>
+    </section>
+
+    <section id="results" class="results-section" aria-labelledby="results-title">
+      <div class="results-heading">
+        <div><span class="step-tag">STEP 3</span><h2 id="results-title">生成结果</h2><p id="active-template-note"></p></div>
+        <button id="copy-all" class="primary-button" type="button">复制全部</button>
+      </div>
+      <div id="result-list" class="result-list"></div>
+    </section>
+
+    <footer>
+      <p>模板仅保存在当前浏览器；发送前请在 Foxmail 中再次核对邮箱、称呼、公司名和主题。</p>
+      <span>Hong Kong Stellar Innovations Limited</span>
+    </footer>
+  </main>
+
+  <script>
+    const sampleContacts = `Jamie\tAMAX\tjamie@sample.invalid
+Taylor\tAMAX\ttaylor@sample.invalid
+Alex\tThinkmate\talex@sample.invalid`;
+
+    const builtInTemplates = [
+      {
+        id: "purchase-first-touch", builtIn: true, name: "采购 / 供应链首封",
+        subject: "SSD & Server Memory Sourcing for {{Company}}",
+        body: `Hi {{FirstName}},
+
+I’m Clara from Hong Kong Stellar Innovations Limited.
+
+We supply enterprise SSDs and DDR4/DDR5 ECC server memory and can quote against exact MPNs, quantities, and required delivery windows. We would be glad to act as an additional source for {{Company}} when an approved item is constrained or when a BOM needs a cost or availability comparison.
+
+Would you be open to sharing a short list of current SSD or RDIMM MPNs, quantities, and timing?
+
+Best regards,
+Clara Lu
+Hong Kong Stellar Innovations Limited`
+      },
+      {
+        id: "second-contact", builtIn: true, name: "同公司第二联系人",
+        subject: "An Additional SSD & Memory Source for {{Company}}",
+        body: `Hi {{FirstName}},
+
+I’m reaching out because your team may occasionally need an additional source for validated storage and memory parts.
+
+We support enterprise SSDs and DDR4/DDR5 ECC server memory for {{Company}} and work from exact approved MPNs rather than proposing unvalidated substitutions. If another colleague handles this category, I would appreciate being directed to the right contact so I can avoid duplicating outreach.
+
+Would a short stock, lead-time, or pricing comparison be useful?
+
+Best regards,
+Clara Lu
+Hong Kong Stellar Innovations Limited`
+      },
+      {
+        id: "technical-bom", builtIn: true, name: "技术 / 工程 BOM",
+        subject: "BOM Support for {{Company}} Systems",
+        body: `Hi {{FirstName}},
+
+We supply enterprise SSDs and DDR4/DDR5 ECC server memory for system builds, upgrades, and replacement demand.
+
+For engineering-led builds at {{Company}}, we can quote by exact MPN, capacity, interface, endurance, speed, configuration, quantity, and timing, helping preserve validated configurations while adding a second sourcing option.
+
+If you have a BOM or approved-part list, may I check availability against the exact specifications?
+
+Best regards,
+Clara Lu
+Hong Kong Stellar Innovations Limited`
+      },
+      {
+        id: "availability-follow-up", builtIn: true, name: "跟进 / 库存更新",
+        subject: "Quick SSD / RDIMM Availability Check for {{Company}}",
+        body: `Hi {{FirstName}},
+
+A quick follow-up with one practical point: we can check enterprise SSDs and DDR4/DDR5 ECC server memory against exact approved MPNs and return a concise view of stock, lead time, and pricing.
+
+Are there any fast-moving or constrained MPNs at {{Company}} that you would like us to check?
+
+If there is no current requirement, please let me know and I will close the loop.
+
+Best regards,
+Clara Lu
+Hong Kong Stellar Innovations Limited`
+      }
+    ];
+
+    const storageKey = "clara-outreach-template-library-v1";
+    const activeKey = "clara-outreach-active-template-v1";
+    const $ = (id) => document.getElementById(id);
+    let templates = loadTemplates();
+    let activeId = localStorage.getItem(activeKey);
+    if (!templates.some((item) => item.id === activeId)) activeId = templates[0].id;
+
+    function loadTemplates() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(storageKey));
+        if (Array.isArray(saved) && saved.length && saved.every((item) => item.id && item.name && typeof item.subject === "string" && typeof item.body === "string")) return saved;
+      } catch (_) {}
+      return structuredClone(builtInTemplates);
+    }
+
+    function saveTemplates() {
+      localStorage.setItem(storageKey, JSON.stringify(templates));
+      localStorage.setItem(activeKey, activeId);
+    }
+
+    function activeTemplate() {
+      return templates.find((item) => item.id === activeId) || templates[0];
+    }
+
+    function renderTemplateEditor() {
+      const selector = $("template-selector");
+      selector.replaceChildren(...templates.map((item) => {
+        const option = document.createElement("option");
+        option.value = item.id;
+        option.textContent = item.name;
+        option.selected = item.id === activeId;
+        return option;
+      }));
+      $("template-count").textContent = `${templates.length} 套模板`;
+      $("template-name").value = activeTemplate().name;
+      $("subject-template").value = activeTemplate().subject;
+      $("body-template").value = activeTemplate().body;
+      renderResults();
+    }
+
+    function splitLine(line) {
+      if (line.includes("\t")) return line.split("\t");
+      if (line.includes("|")) return line.split("|");
+      return line.split(",");
+    }
+
+    function parseContacts() {
+      const contacts = [];
+      const invalid = [];
+      $("contacts").value.split(/\r?\n/).forEach((rawLine, index) => {
+        const line = rawLine.trim();
+        if (!line) return;
+        const fields = splitLine(line).map((field) => field.trim());
+        const normalized = fields.join(" ").toLowerCase();
+        if (index === 0 && (normalized.includes("firstname") || normalized.includes("first name") || normalized.includes("公司") || normalized.includes("email"))) return;
+        const [firstName = "", company = "", email = ""] = fields;
+        if (!firstName || !company || !email) invalid.push(index + 1);
+        else contacts.push({ firstName, company, email });
+      });
+      return { contacts, invalid };
+    }
+
+    function merge(text, contact) {
+      return text
+        .split("{{FirstName}}").join(contact.firstName)
+        .split("{{Company}}").join(contact.company)
+        .split("{{Email}}").join(contact.email);
+    }
+
+    function generatedEmails() {
+      const current = activeTemplate();
+      return parseContacts().contacts.map((contact) => ({
+        ...contact,
+        subject: merge(current.subject, contact),
+        body: merge(current.body, contact)
+      }));
+    }
+
+    async function copy(text, button) {
+      try {
+        await navigator.clipboard.writeText(text);
+        const original = button.textContent;
+        button.textContent = "已复制";
+        setTimeout(() => button.textContent = original, 1400);
+      } catch (_) {
+        window.prompt("请复制以下内容：", text);
+      }
+    }
+
+    function actionButton(label, handler, className = "") {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = className;
+      button.textContent = label;
+      button.addEventListener("click", () => handler(button));
+      return button;
+    }
+
+    function renderResults() {
+      const parsed = parseContacts();
+      const emails = generatedEmails();
+      $("valid-count").textContent = emails.length;
+      $("invalid-count").textContent = parsed.invalid.length;
+      $("company-count").textContent = new Set(emails.map((item) => item.company)).size;
+      $("view-results").textContent = `查看 ${emails.length} 封结果`;
+      $("view-results").disabled = !emails.length;
+      $("copy-all").textContent = `复制全部（${emails.length} 封）`;
+      $("copy-all").disabled = !emails.length;
+      $("active-template-note").textContent = `当前使用“${activeTemplate().name}”；网页不保存联系人，也不会代你发送。`;
+      const warning = $("contact-warning");
+      warning.hidden = !parsed.invalid.length;
+      warning.textContent = parsed.invalid.length ? `第 ${parsed.invalid.join("、")} 行缺少姓名、公司或邮箱，暂未生成。` : "";
+
+      const list = $("result-list");
+      list.replaceChildren();
+      if (!emails.length) {
+        const empty = document.createElement("div");
+        empty.className = "empty-state";
+        empty.innerHTML = "<h3>还没有可生成的邮件</h3><p>请先填写至少一行完整的联系人信息。</p>";
+        list.append(empty);
+        return;
+      }
+
+      emails.forEach((item, index) => {
+        const card = document.createElement("article");
+        card.className = "email-card";
+        const head = document.createElement("div");
+        head.className = "email-card-head";
+        const number = document.createElement("div");
+        number.className = "email-index";
+        number.textContent = String(index + 1).padStart(2, "0");
+        const recipient = document.createElement("div");
+        recipient.className = "recipient-info";
+        const heading = document.createElement("h3");
+        heading.textContent = `${item.firstName} · ${item.company}`;
+        const emailButton = actionButton(item.email, (button) => copy(item.email, button), "recipient-email");
+        recipient.append(heading, emailButton);
+        const combined = `To: ${item.email}\nSubject: ${item.subject}\n\n${item.body}`;
+        head.append(number, recipient, actionButton("复制整封", (button) => copy(combined, button), "copy-combined"));
+
+        const subjectField = document.createElement("div");
+        subjectField.className = "email-field";
+        const subjectLabel = document.createElement("div");
+        subjectLabel.className = "email-field-label";
+        subjectLabel.textContent = "SUBJECT";
+        const subjectText = document.createElement("p");
+        subjectText.textContent = item.subject;
+        subjectField.append(subjectLabel, subjectText, actionButton("复制主题", (button) => copy(item.subject, button)));
+
+        const bodyField = document.createElement("div");
+        bodyField.className = "email-field body-field";
+        const bodyLabel = document.createElement("div");
+        bodyLabel.className = "email-field-label";
+        bodyLabel.textContent = "BODY";
+        const bodyText = document.createElement("pre");
+        bodyText.textContent = item.body;
+        bodyField.append(bodyLabel, bodyText, actionButton("复制正文", (button) => copy(item.body, button)));
+        card.append(head, subjectField, bodyField);
+        list.append(card);
+      });
+    }
+
+    $("contacts").value = sampleContacts;
+    $("contacts").addEventListener("input", renderResults);
+    $("clear-contacts").addEventListener("click", () => { $("contacts").value = ""; renderResults(); });
+    $("load-sample").addEventListener("click", () => { $("contacts").value = sampleContacts; renderResults(); });
+    $("view-results").addEventListener("click", () => $("results").scrollIntoView({ behavior: "smooth" }));
+    $("template-selector").addEventListener("change", (event) => { activeId = event.target.value; saveTemplates(); renderTemplateEditor(); });
+
+    [["template-name", "name"], ["subject-template", "subject"], ["body-template", "body"]].forEach(([id, key]) => {
+      $(id).addEventListener("input", (event) => {
+        activeTemplate()[key] = event.target.value;
+        saveTemplates();
+        if (key === "name") renderTemplateEditor(); else renderResults();
+      });
+    });
+
+    $("new-template").addEventListener("click", () => {
+      const customCount = templates.filter((item) => !item.builtIn).length + 1;
+      activeId = `custom-${Date.now()}`;
+      templates.push({
+        id: activeId,
+        name: `自定义模板 ${customCount}`,
+        subject: "SSD & Server Memory Support for {{Company}}",
+        body: `Hi {{FirstName}},\n\nI’m Clara from Hong Kong Stellar Innovations Limited.\n\nWe supply enterprise SSDs and DDR4/DDR5 ECC server memory and can quote against exact MPNs, quantities, and timing for {{Company}}.\n\nWould it be useful if I shared a brief availability and pricing comparison?\n\nBest regards,\nClara Lu\nHong Kong Stellar Innovations Limited`
+      });
+      saveTemplates();
+      renderTemplateEditor();
+    });
+
+    $("duplicate-template").addEventListener("click", () => {
+      const current = activeTemplate();
+      activeId = `custom-${Date.now()}`;
+      templates.push({ ...current, id: activeId, name: `${current.name} - 副本`, builtIn: false });
+      saveTemplates();
+      renderTemplateEditor();
+    });
+
+    $("restore-builtins").addEventListener("click", () => {
+      const custom = templates.filter((item) => !builtInTemplates.some((builtIn) => builtIn.id === item.id));
+      templates = [...structuredClone(builtInTemplates), ...custom];
+      saveTemplates();
+      renderTemplateEditor();
+    });
+
+    $("copy-all").addEventListener("click", (event) => {
+      const emails = generatedEmails();
+      const text = emails.map((item, index) => `--- ${index + 1} / ${emails.length} ---\nTo: ${item.email}\nSubject: ${item.subject}\n\n${item.body}`).join("\n\n");
+      copy(text, event.currentTarget);
+    });
+
+    renderTemplateEditor();
+  </script>
+</body>
+</html>
